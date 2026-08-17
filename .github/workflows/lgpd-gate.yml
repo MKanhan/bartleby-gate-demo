@@ -1,0 +1,35 @@
+# Exemplo — cole em .github/workflows/lgpd-gate.yml no repositório do seu agente de IA.
+# O gate roda a cada pull request: detecta tratamento de dados pessoais no código e
+# reprova o build se o risco residual passar do limite. Nada é enviado para fora do runner.
+name: LGPD gate
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  bartleby:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # necessário para o upload-sarif anotar o PR
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bartleby LGPD gate
+        id: gate
+        uses: MKanhan/bartleby-LGPD@v1   # repo público open-core; fixe a tag ao publicar
+        with:
+          path: "."
+          # Comece em 'none' (só relatório no resumo do PR). Depois de calibrar,
+          # use 'alto' para bloquear PRs com achado de severidade Alto ou Crítico.
+          # O gate reprova pela severidade do achado (a mesma da lista e do SARIF).
+          fail-on: "alto"
+
+      # Anota cada achado na linha exata do PR. `if: always()` para rodar mesmo
+      # quando o gate reprova (o SARIF é escrito antes da reprovação).
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: ${{ steps.gate.outputs.sarif-file }}
